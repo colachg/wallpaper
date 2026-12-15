@@ -42,30 +42,9 @@ struct WallpaperApp: App {
 
     private var imageCard: some View {
         ZStack(alignment: .bottom) {
-            if let image = manager.previewImage {
-                Image(nsImage: image)
-                    .resizable()
-                    .aspectRatio(16 / 9, contentMode: .fill)
-                    .frame(maxWidth: .infinity)
-                    .clipped()
-            } else {
-                Rectangle()
-                    .fill(.quaternary)
-                    .aspectRatio(16 / 9, contentMode: .fit)
-                    .overlay {
-                        if manager.isLoading {
-                            ProgressView()
-                        } else {
-                            Image(systemName: "photo")
-                                .font(.largeTitle)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-            }
+            preview(manager.previewImage, loading: manager.isLoading)
 
-            // Title overlay
-            VStack(alignment: .leading, spacing: 2) {
-                Spacer()
+            caption {
                 if let error = manager.errorMessage {
                     Text(error).font(.caption).foregroundStyle(.red)
                 } else {
@@ -78,12 +57,6 @@ struct WallpaperApp: App {
                         .lineLimit(1)
                 }
             }
-            .foregroundStyle(.white)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(10)
-            .background(
-                LinearGradient(colors: [.clear, .black.opacity(0.6)], startPoint: .top, endPoint: .bottom)
-            )
 
             // Action buttons at top corners (visible on hover)
             VStack {
@@ -115,26 +88,12 @@ struct WallpaperApp: App {
 
                 Spacer()
             }
-            .opacity(isHoveringImage ? 1 : 0)
-            .animation(.easeInOut(duration: 0.2), value: isHoveringImage)
+            .visible(isHoveringImage)
 
-            // Navigation arrows (visible on hover)
-            HStack {
-                actionButton(
-                    icon: "chevron.left",
-                    enabled: manager.hasPrevious
-                ) { Task { await manager.previous() } }
-
-                Spacer()
-
-                actionButton(
-                    icon: "chevron.right",
-                    enabled: manager.hasNext
-                ) { Task { await manager.next() } }
-            }
-            .padding(.horizontal, 6)
-            .opacity(isHoveringImage ? 1 : 0)
-            .animation(.easeInOut(duration: 0.2), value: isHoveringImage)
+            navigationArrows(
+                previousEnabled: manager.hasPrevious, previous: { Task { await manager.previous() } },
+                nextEnabled: manager.hasNext, next: { Task { await manager.next() } }
+            )
         }
         .onHover { isHoveringImage = $0 }
         .onTapGesture {
@@ -144,6 +103,58 @@ struct WallpaperApp: App {
         }
         .clipShape(RoundedRectangle(cornerRadius: 8))
         .padding(8)
+    }
+
+    @ViewBuilder
+    private func preview(_ image: NSImage?, loading: Bool = false) -> some View {
+        if let image {
+            Image(nsImage: image)
+                .resizable()
+                .aspectRatio(16 / 9, contentMode: .fill)
+                .frame(maxWidth: .infinity)
+                .clipped()
+        } else {
+            Rectangle()
+                .fill(.quaternary)
+                .aspectRatio(16 / 9, contentMode: .fit)
+                .overlay {
+                    if loading {
+                        ProgressView()
+                    } else {
+                        Image(systemName: "photo")
+                            .font(.largeTitle)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+        }
+    }
+
+    /// Bottom title overlay on a dark gradient
+    private func caption(@ViewBuilder content: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Spacer()
+            content()
+        }
+        .foregroundStyle(.white)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(10)
+        .background(
+            LinearGradient(colors: [.clear, .black.opacity(0.6)], startPoint: .top, endPoint: .bottom)
+        )
+    }
+
+    /// Left/right arrows (visible on hover)
+    private func navigationArrows(
+        previousEnabled: Bool, previous: @escaping () -> Void,
+        nextEnabled: Bool, next: @escaping () -> Void
+    ) -> some View {
+        HStack {
+            actionButton(icon: "chevron.left", enabled: previousEnabled, action: previous)
+            Spacer()
+            actionButton(icon: "chevron.right", enabled: nextEnabled, action: next)
+        }
+        .padding(.horizontal, 6)
+        .visible(isHoveringImage)
     }
 
     private func actionButton(
@@ -171,26 +182,9 @@ struct WallpaperApp: App {
     private var favoritesPanel: some View {
         ZStack(alignment: .bottom) {
             if let fav = manager.currentFavorite {
-                if let image = manager.favoritePreviewImage {
-                    Image(nsImage: image)
-                        .resizable()
-                        .aspectRatio(16 / 9, contentMode: .fill)
-                        .frame(maxWidth: .infinity)
-                        .clipped()
-                } else {
-                    Rectangle()
-                        .fill(.quaternary)
-                        .aspectRatio(16 / 9, contentMode: .fit)
-                        .overlay {
-                            Image(systemName: "photo")
-                                .font(.largeTitle)
-                                .foregroundStyle(.secondary)
-                        }
-                }
+                preview(manager.favoritePreviewImage)
 
-                // Title overlay
-                VStack(alignment: .leading, spacing: 2) {
-                    Spacer()
+                caption {
                     Text(fav.title)
                         .font(.callout.weight(.medium))
                         .lineLimit(2)
@@ -198,12 +192,6 @@ struct WallpaperApp: App {
                         .font(.caption2)
                         .opacity(0.8)
                 }
-                .foregroundStyle(.white)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(10)
-                .background(
-                    LinearGradient(colors: [.clear, .black.opacity(0.6)], startPoint: .top, endPoint: .bottom)
-                )
 
                 // Top-right actions (visible on hover)
                 VStack {
@@ -217,22 +205,12 @@ struct WallpaperApp: App {
                     .padding(.top, 6)
                     Spacer()
                 }
-                .opacity(isHoveringImage ? 1 : 0)
-                .animation(.easeInOut(duration: 0.2), value: isHoveringImage)
+                .visible(isHoveringImage)
 
-                // Navigation arrows (visible on hover)
-                HStack {
-                    actionButton(icon: "chevron.left", enabled: manager.hasPreviousFavorite) {
-                        Task { await manager.previousFavorite() }
-                    }
-                    Spacer()
-                    actionButton(icon: "chevron.right", enabled: manager.hasNextFavorite) {
-                        Task { await manager.nextFavorite() }
-                    }
-                }
-                .padding(.horizontal, 6)
-                .opacity(isHoveringImage ? 1 : 0)
-                .animation(.easeInOut(duration: 0.2), value: isHoveringImage)
+                navigationArrows(
+                    previousEnabled: manager.hasPreviousFavorite, previous: { Task { await manager.previousFavorite() } },
+                    nextEnabled: manager.hasNextFavorite, next: { Task { await manager.nextFavorite() } }
+                )
             } else {
                 Rectangle()
                     .fill(.quaternary)
@@ -295,7 +273,10 @@ struct WallpaperApp: App {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(appVersion, forType: .string)
                     showCopied = true
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { showCopied = false }
+                    Task {
+                        try? await Task.sleep(for: .seconds(1.5))
+                        showCopied = false
+                    }
                 } label: {
                     Image(systemName: showCopied ? "checkmark.circle" : "info.circle")
                         .contentTransition(.symbolEffect(.replace))
@@ -356,5 +337,12 @@ struct WallpaperApp: App {
         .font(.system(size: 13))
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
+    }
+}
+
+private extension View {
+    /// Fade in/out, used for hover-revealed controls
+    func visible(_ isVisible: Bool) -> some View {
+        opacity(isVisible ? 1 : 0).animation(.easeInOut(duration: 0.2), value: isVisible)
     }
 }
