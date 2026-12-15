@@ -40,9 +40,7 @@ final class UpdateChecker {
             guard let http = response as? HTTPURLResponse, http.statusCode == 200 else { return }
 
             let release = try JSONDecoder().decode(GitHubRelease.self, from: data)
-            let remoteVersion = release.tag_name.hasPrefix("v")
-                ? String(release.tag_name.dropFirst())
-                : release.tag_name
+            let remoteVersion = String(release.tag_name.trimmingPrefix("v"))
 
             let currentVersion =
                 Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.0.0"
@@ -83,18 +81,17 @@ final class UpdateChecker {
     private func downloadAndInstall(from url: URL) async {
         updateState = .downloading(progress: 0)
 
-        let tempDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString)
+        let tempDir = URL.temporaryDirectory.appending(path: UUID().uuidString)
 
         do {
             try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
-            let zipPath = tempDir.appendingPathComponent("Wallpaper.app.zip")
+            let zipPath = tempDir.appending(path: "Wallpaper.app.zip")
 
             try await downloadFile(from: url, to: zipPath)
 
             updateState = .installing
 
-            let extractDir = tempDir.appendingPathComponent("extracted")
+            let extractDir = tempDir.appending(path: "extracted")
             try await extract(zipPath: zipPath, to: extractDir)
             try replaceAndRelaunch(extractDir: extractDir, tempDir: tempDir)
         } catch {
@@ -120,7 +117,7 @@ final class UpdateChecker {
 
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             let process = Process()
-            process.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+            process.executableURL = URL(filePath: "/usr/bin/ditto")
             process.arguments = ["-x", "-k", zipPath.path, extractDir.path]
             process.terminationHandler = { process in
                 if process.terminationStatus == 0 {
@@ -144,7 +141,7 @@ final class UpdateChecker {
             throw UpdateError.extractionFailed
         }
 
-        let currentAppURL = URL(fileURLWithPath: Bundle.main.bundlePath)
+        let currentAppURL = Bundle.main.bundleURL
         let parentDir = currentAppURL.deletingLastPathComponent()
 
         guard FileManager.default.isWritableFile(atPath: parentDir.path) else {
@@ -166,7 +163,7 @@ final class UpdateChecker {
         try? FileManager.default.removeItem(at: tempDir)
 
         let task = Process()
-        task.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+        task.executableURL = URL(filePath: "/usr/bin/open")
         task.arguments = ["-n", currentAppURL.path]
         try task.run()
 

@@ -14,10 +14,7 @@ final class PreferencesStore {
     let fileURL: URL
 
     init(fileURL: URL? = nil) {
-        self.fileURL = fileURL ?? FileManager.default
-            .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("BingWallpaper")
-            .appendingPathComponent("preferences.json")
+        self.fileURL = fileURL ?? .applicationSupportDirectory.appending(path: "BingWallpaper/preferences.json")
     }
 
     func load() {

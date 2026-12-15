@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 macOS menu bar app that fetches and sets Bing daily wallpapers. Pure Swift, no external dependencies — uses only Apple frameworks (SwiftUI, AppKit, ServiceManagement, Foundation).
 
-Requires Swift 6.2+ and macOS 15+.
+Requires Swift 6.4+ (Xcode 27) and macOS 15+.
 
 ## Build & Run Commands
 

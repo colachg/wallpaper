@@ -14,9 +14,7 @@ class WallpaperManager {
     private(set) var images: [BingImage] = []
 
     private var timer: Timer?
-    private var wakeObserver: NSObjectProtocol?
-    private var screenWakeObserver: NSObjectProtocol?
-    private var screenObserver: NSObjectProtocol?
+    private var observers: [NSObjectProtocol] = []
     private var activityToken: NSObjectProtocol?
 
     /// The image last written to the desktop, and the one that was there before the
@@ -33,32 +31,27 @@ class WallpaperManager {
     }
 
     var cacheDir: URL {
-        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("BingWallpaper")
+        .cachesDirectory.appending(path: "BingWallpaper")
     }
 
     var hasPrevious: Bool { !images.isEmpty && currentIndex < images.count - 1 }
     var hasNext: Bool { currentIndex > 0 }
 
+    private var currentImage: BingImage? {
+        images.indices.contains(currentIndex) ? images[currentIndex] : nil
+    }
+
     // MARK: - Like/Dislike/Favorite Computed Properties
 
-    var isCurrentDisliked: Bool {
-        guard currentIndex >= 0, currentIndex < images.count else { return false }
-        return store.isDisliked(images[currentIndex].startdate)
-    }
-
-    var isCurrentFavorited: Bool {
-        guard currentIndex >= 0, currentIndex < images.count else { return false }
-        return store.isFavorited(images[currentIndex].startdate)
-    }
+    var isCurrentDisliked: Bool { currentImage.map { store.isDisliked($0.startdate) } ?? false }
+    var isCurrentFavorited: Bool { currentImage.map { store.isFavorited($0.startdate) } ?? false }
 
     /// Newest-first; the store keeps this sorted so the view can read it every render pass
     var favoriteImages: [BingImage] { store.sortedFavorites }
 
     var currentFavorite: BingImage? {
         let favs = favoriteImages
-        guard favoriteIndex >= 0, favoriteIndex < favs.count else { return nil }
-        return favs[favoriteIndex]
+        return favs.indices.contains(favoriteIndex) ? favs[favoriteIndex] : nil
     }
 
     var hasPreviousFavorite: Bool { favoriteIndex < favoriteImages.count - 1 }
@@ -154,22 +147,19 @@ class WallpaperManager {
             Task { await self?.refresh() }
         }
 
-        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
-        ) { [weak self] _ in
-            Task { await self?.refresh() }
-        }
         // On Apple Silicon, screen wake is more reliable than system wake for lid open
-        screenWakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main
-        ) { [weak self] _ in
-            Task { await self?.refresh() }
+        for name in [NSWorkspace.didWakeNotification, NSWorkspace.screensDidWakeNotification] {
+            observers.append(NSWorkspace.shared.notificationCenter.addObserver(
+                forName: name, object: nil, queue: .main
+            ) { [weak self] _ in
+                Task { await self?.refresh() }
+            })
         }
-        screenObserver = NotificationCenter.default.addObserver(
+        observers.append(NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
         ) { [weak self] _ in
             Task { await self?.applyCurrentWallpaper() }
-        }
+        })
     }
 
     // MARK: - Fetching
@@ -189,11 +179,7 @@ class WallpaperManager {
             guard !allImages.isEmpty else { throw WallpaperError.noImages }
             images = allImages
             // Apply first non-disliked wallpaper
-            if let firstNonDisliked = allImages.firstIndex(where: { !store.isDisliked($0.startdate) }) {
-                currentIndex = firstNonDisliked
-            } else {
-                currentIndex = 0
-            }
+            currentIndex = allImages.firstIndex(where: { !store.isDisliked($0.startdate) }) ?? 0
             try await applyWallpaper(at: currentIndex)
             cleanOldCache()
         } catch {
@@ -273,49 +259,35 @@ class WallpaperManager {
 
     /// Preview-only if disliked, otherwise apply as wallpaper
     private func showOrApply(at index: Int) async {
-        guard index >= 0, index < images.count else { return }
+        guard images.indices.contains(index) else { return }
         let image = images[index]
         do {
-            if store.isDisliked(image.startdate) {
-                try await previewOnly(at: index)
-            } else {
-                try await applyWallpaper(at: index)
-            }
+            let localURL = store.isDisliked(image.startdate)
+                ? try await downloadImage(image)
+                : try await setDesktop(image)
+            showPreview(image, from: localURL)
         } catch {
             errorMessage = error.localizedDescription
         }
     }
 
-    /// Download and show in preview without setting as desktop wallpaper
-    private func previewOnly(at index: Int) async throws {
-        guard index >= 0, index < images.count else { return }
-        let image = images[index]
-        let localURL = try await downloadImage(image)
-        currentTitle = image.title
-        currentCopyright = image.copyright
-        previewImage = NSImage(contentsOf: localURL)
-    }
-
     // MARK: - Like/Dislike/Favorite Actions
 
     func dislike() {
-        guard currentIndex >= 0, currentIndex < images.count else { return }
-        let image = images[currentIndex]
+        guard let image = currentImage else { return }
         store.addDislike(image.startdate)
         // Remove from favorites if present
         store.removeFavorite(image)
     }
 
     func undoDislike() async {
-        guard currentIndex >= 0, currentIndex < images.count else { return }
-        store.removeDislike(images[currentIndex].startdate)
-        do { try await applyWallpaper(at: currentIndex) }
-        catch { errorMessage = error.localizedDescription }
+        guard let image = currentImage else { return }
+        store.removeDislike(image.startdate)
+        await applyCurrentWallpaper()
     }
 
     func toggleFavorite() {
-        guard currentIndex >= 0, currentIndex < images.count else { return }
-        let image = images[currentIndex]
+        guard let image = currentImage else { return }
         if store.isFavorited(image.startdate) {
             store.removeFavorite(image)
         } else {
@@ -331,10 +303,7 @@ class WallpaperManager {
         defer { isLoading = false }
         errorMessage = nil
         do {
-            let localURL = try await setDesktop(image)
-            currentTitle = image.title
-            currentCopyright = image.copyright
-            previewImage = NSImage(contentsOf: localURL)
+            showPreview(image, from: try await setDesktop(image))
             // If image is in our loaded list, update currentIndex
             if let idx = images.firstIndex(where: { $0.startdate == image.startdate }) {
                 currentIndex = idx
@@ -349,7 +318,7 @@ class WallpaperManager {
     }
 
     func cachedImage(for image: BingImage) -> NSImage? {
-        NSImage(contentsOf: cacheDir.appendingPathComponent(cacheFileName(for: image)))
+        NSImage(contentsOf: cacheURL(for: image))
     }
 
     // MARK: - Wallpaper
@@ -361,10 +330,12 @@ class WallpaperManager {
     }
 
     private func applyWallpaper(at index: Int) async throws {
-        guard index >= 0, index < images.count else { return }
+        guard images.indices.contains(index) else { return }
         let image = images[index]
-        let localURL = try await setDesktop(image)
+        showPreview(image, from: try await setDesktop(image))
+    }
 
+    private func showPreview(_ image: BingImage, from localURL: URL) {
         currentTitle = image.title
         currentCopyright = image.copyright
         previewImage = NSImage(contentsOf: localURL)
@@ -383,16 +354,16 @@ class WallpaperManager {
 
     /// Keyed by the image's own URL rather than the current locale, so a region change
     /// never orphans a cached favorite that was saved under a different market.
-    private func cacheFileName(for image: BingImage) -> String {
+    private func cacheURL(for image: BingImage) -> URL {
         let token = String(image.urlbase.filter { $0.isLetter || $0.isNumber }.suffix(80))
-        return "\(image.startdate)_\(token)_UHD.jpg"
+        return cacheDir.appending(path: "\(image.startdate)_\(token)_UHD.jpg")
     }
 
     /// Download UHD image to cache, skip if already exists
     private func downloadImage(_ image: BingImage) async throws -> URL {
         try FileManager.default.createDirectory(at: cacheDir, withIntermediateDirectories: true)
 
-        let localURL = cacheDir.appendingPathComponent(cacheFileName(for: image))
+        let localURL = cacheURL(for: image)
         if FileManager.default.fileExists(atPath: localURL.path) { return localURL }
 
         guard let url = URL(string: "https://www.bing.com\(image.urlbase)_UHD.jpg") else {
