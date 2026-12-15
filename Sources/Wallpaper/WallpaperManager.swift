@@ -76,7 +76,13 @@ class WallpaperManager {
     var hasPreviousFavorite: Bool { favoriteIndex < favoriteImages.count - 1 }
     var hasNextFavorite: Bool { favoriteIndex > 0 }
 
+    // Every favorites action is dropped while another apply is in flight: two overlapping
+    // downloads can finish out of order and leave the desktop on a different image than the panel.
+
     func showFavorites() async {
+        guard !isLoading else { return }
+        isLoading = true
+        defer { isLoading = false }
         showingFavorites = true
         favoriteIndex = 0
         preFavoritesDesktopImage = desktopImage
@@ -84,25 +90,34 @@ class WallpaperManager {
     }
 
     func hideFavorites() async {
+        guard !isLoading else { return }
+        isLoading = true
+        defer { isLoading = false }
         showingFavorites = false
         favoritePreviewImage = nil
         await restoreDesktopAfterFavorites()
     }
 
     func previousFavorite() async {
-        guard hasPreviousFavorite else { return }
+        guard !isLoading, hasPreviousFavorite else { return }
+        isLoading = true
+        defer { isLoading = false }
         favoriteIndex += 1
         await applyFavoriteAtIndex()
     }
 
     func nextFavorite() async {
-        guard hasNextFavorite else { return }
+        guard !isLoading, hasNextFavorite else { return }
+        isLoading = true
+        defer { isLoading = false }
         favoriteIndex -= 1
         await applyFavoriteAtIndex()
     }
 
     func removeCurrentFavorite() async {
-        guard let fav = currentFavorite else { return }
+        guard !isLoading, let fav = currentFavorite else { return }
+        isLoading = true
+        defer { isLoading = false }
         store.removeFavorite(fav)
         if favoriteImages.isEmpty {
             showingFavorites = false

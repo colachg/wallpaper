@@ -8,13 +8,28 @@ private actor FakeBing {
     /// Newest first, as Bing returns them
     var feed: [BingImage]
 
+    private var heldDate: String?
+    private var gate: CheckedContinuation<Void, Never>?
+
     init(feed: [BingImage]) { self.feed = feed }
 
     func publish(_ image: BingImage) { feed.insert(image, at: 0) }
 
+    /// Make the download of this date's image hang until `release()`, to simulate a slow network
+    func hold(_ date: String) { heldDate = date }
+    var isHolding: Bool { gate != nil }
+    func release() {
+        heldDate = nil
+        gate?.resume()
+        gate = nil
+    }
+
     func respond(to request: URLRequest) async throws -> Data {
         let url = try #require(request.url)
         guard url.path.hasSuffix("HPImageArchive.aspx") else {
+            if let heldDate, url.absoluteString.contains(heldDate) {
+                await withCheckedContinuation { gate = $0 }
+            }
             return Data([0xFF])  // image bytes; content is never inspected
         }
         let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
@@ -173,5 +188,29 @@ struct WallpaperManagerTests {
         await h.manager.reapplyDesktop()
 
         #expect(h.desktop.dates == [day3.startdate, day3.startdate])
+    }
+
+    // MARK: - Overlapping actions
+
+    @Test("favorites actions are ignored while a wallpaper is still being applied")
+    func favoritesActionsDroppedWhileApplying() async {
+        let newest = image("20190103"), middle = image("20190102"), oldest = image("20190101")
+        let h = Harness(feed: [])
+        for favorite in [newest, middle, oldest] { h.store.addFavorite(favorite) }
+        await h.manager.showFavorites()  // on newest
+
+        await h.bing.hold(middle.startdate)
+        let slowClick = Task { await h.manager.previousFavorite() }  // to middle, download hangs
+        while await !h.bing.isHolding { await Task.yield() }
+
+        await h.manager.previousFavorite()  // second click, must not overtake the first
+        await h.manager.hideFavorites()  // nor may closing the panel race the pending apply
+
+        await h.bing.release()
+        await slowClick.value
+
+        #expect(h.manager.showingFavorites)
+        #expect(h.manager.currentFavorite == middle)
+        #expect(h.desktop.dates == [newest.startdate, middle.startdate])
     }
 }
