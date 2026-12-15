@@ -177,7 +177,7 @@ class WallpaperManager {
         observers.append(NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
         ) { [weak self] _ in
-            Task { await self?.applyCurrentWallpaper() }
+            Task { await self?.reapplyDesktop() }
         })
     }
 
@@ -344,6 +344,14 @@ class WallpaperManager {
     /// Download the image (if not cached) and set it as wallpaper on all screens
     func applyCurrentWallpaper() async {
         do { try await applyWallpaper(at: currentIndex) }
+        catch { errorMessage = error.localizedDescription }
+    }
+
+    /// Screens changed: put the image already on the desktop onto every screen.
+    /// Not `images[currentIndex]` — that may be a disliked preview, or sit behind the favorites panel.
+    func reapplyDesktop() async {
+        guard let desktopImage else { return }
+        do { try await setDesktop(desktopImage) }
         catch { errorMessage = error.localizedDescription }
     }
 

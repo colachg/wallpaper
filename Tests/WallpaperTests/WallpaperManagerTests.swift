@@ -148,4 +148,30 @@ struct WallpaperManagerTests {
         #expect(h.desktop.dates == [day3.startdate, oldFavorite.startdate, day3.startdate])
         #expect(h.manager.showingFavorites == false)
     }
+
+    // MARK: - Screen change
+
+    @Test("screen change keeps the favorite being browsed on the desktop")
+    func screenChangeDuringFavorites() async {
+        let h = Harness(feed: [day3, day2, day1])
+        h.store.addFavorite(oldFavorite)
+        await h.manager.loadAll()
+        await h.manager.showFavorites()
+
+        await h.manager.reapplyDesktop()
+
+        #expect(h.desktop.dates.last == oldFavorite.startdate)
+    }
+
+    @Test("screen change never applies a disliked wallpaper that is only being previewed")
+    func screenChangeDuringDislikedPreview() async {
+        let h = Harness(feed: [day3, day2, day1])
+        h.store.addDislike(day2.startdate)
+        await h.manager.loadAll()
+        await h.manager.previous()  // previewing day2, desktop still day3
+
+        await h.manager.reapplyDesktop()
+
+        #expect(h.desktop.dates == [day3.startdate, day3.startdate])
+    }
 }
