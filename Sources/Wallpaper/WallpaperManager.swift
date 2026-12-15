@@ -22,16 +22,35 @@ class WallpaperManager {
     private var desktopImage: BingImage?
     private var preFavoritesDesktopImage: BingImage?
 
-    private let store = PreferencesStore.shared
+    // Everything that leaves the process is passed in, so tests drive the manager
+    // through the same interface the view uses.
+    private let fetch: @Sendable (URLRequest) async throws -> Data
+    let cacheDir: URL
+    private let setDesktopImage: @MainActor (URL) throws -> Void
+    private let store: PreferencesStore
 
     private static let maxImages = 10
 
-    var locale: String {
-        Locale.current.identifier.replacingOccurrences(of: "_", with: "-")
+    init(
+        fetch: @escaping @Sendable (URLRequest) async throws -> Data = {
+            try await URLSession.shared.data(for: $0).0
+        },
+        cacheDir: URL = .cachesDirectory.appending(path: "BingWallpaper"),
+        setDesktopImage: @escaping @MainActor (URL) throws -> Void = { url in
+            for screen in NSScreen.screens {
+                try NSWorkspace.shared.setDesktopImageURL(url, for: screen)
+            }
+        },
+        store: PreferencesStore = .shared
+    ) {
+        self.fetch = fetch
+        self.cacheDir = cacheDir
+        self.setDesktopImage = setDesktopImage
+        self.store = store
     }
 
-    var cacheDir: URL {
-        .cachesDirectory.appending(path: "BingWallpaper")
+    var locale: String {
+        Locale.current.identifier.replacingOccurrences(of: "_", with: "-")
     }
 
     var hasPrevious: Bool { !images.isEmpty && currentIndex < images.count - 1 }
@@ -57,7 +76,13 @@ class WallpaperManager {
     var hasPreviousFavorite: Bool { favoriteIndex < favoriteImages.count - 1 }
     var hasNextFavorite: Bool { favoriteIndex > 0 }
 
+    // Every favorites action is dropped while another apply is in flight: two overlapping
+    // downloads can finish out of order and leave the desktop on a different image than the panel.
+
     func showFavorites() async {
+        guard !isLoading else { return }
+        isLoading = true
+        defer { isLoading = false }
         showingFavorites = true
         favoriteIndex = 0
         preFavoritesDesktopImage = desktopImage
@@ -65,25 +90,34 @@ class WallpaperManager {
     }
 
     func hideFavorites() async {
+        guard !isLoading else { return }
+        isLoading = true
+        defer { isLoading = false }
         showingFavorites = false
         favoritePreviewImage = nil
         await restoreDesktopAfterFavorites()
     }
 
     func previousFavorite() async {
-        guard hasPreviousFavorite else { return }
+        guard !isLoading, hasPreviousFavorite else { return }
+        isLoading = true
+        defer { isLoading = false }
         favoriteIndex += 1
         await applyFavoriteAtIndex()
     }
 
     func nextFavorite() async {
-        guard hasNextFavorite else { return }
+        guard !isLoading, hasNextFavorite else { return }
+        isLoading = true
+        defer { isLoading = false }
         favoriteIndex -= 1
         await applyFavoriteAtIndex()
     }
 
     func removeCurrentFavorite() async {
-        guard let fav = currentFavorite else { return }
+        guard !isLoading, let fav = currentFavorite else { return }
+        isLoading = true
+        defer { isLoading = false }
         store.removeFavorite(fav)
         if favoriteImages.isEmpty {
             showingFavorites = false
@@ -158,14 +192,14 @@ class WallpaperManager {
         observers.append(NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
         ) { [weak self] _ in
-            Task { await self?.applyCurrentWallpaper() }
+            Task { await self?.reapplyDesktop() }
         })
     }
 
     // MARK: - Fetching
 
     /// Initial load: fetch the last 10 days of wallpapers (2 API calls)
-    private func loadAll() async {
+    func loadAll() async {
         guard !isLoading else { return }
         isLoading = true
         defer { isLoading = false }
@@ -235,8 +269,7 @@ class WallpaperManager {
 
         var request = URLRequest(url: url)
         request.cachePolicy = .reloadIgnoringLocalCacheData
-        let (data, _) = try await URLSession.shared.data(for: request)
-        return try JSONDecoder().decode(BingResponse.self, from: data).images
+        return try JSONDecoder().decode(BingResponse.self, from: try await fetch(request)).images
     }
 
     // MARK: - Navigation
@@ -329,6 +362,14 @@ class WallpaperManager {
         catch { errorMessage = error.localizedDescription }
     }
 
+    /// Screens changed: put the image already on the desktop onto every screen.
+    /// Not `images[currentIndex]` — that may be a disliked preview, or sit behind the favorites panel.
+    func reapplyDesktop() async {
+        guard let desktopImage else { return }
+        do { try await setDesktop(desktopImage) }
+        catch { errorMessage = error.localizedDescription }
+    }
+
     private func applyWallpaper(at index: Int) async throws {
         guard images.indices.contains(index) else { return }
         let image = images[index]
@@ -345,9 +386,7 @@ class WallpaperManager {
     @discardableResult
     private func setDesktop(_ image: BingImage) async throws -> URL {
         let localURL = try await downloadImage(image)
-        for screen in NSScreen.screens {
-            try NSWorkspace.shared.setDesktopImageURL(localURL, for: screen)
-        }
+        try setDesktopImage(localURL)
         desktopImage = image
         return localURL
     }
@@ -369,7 +408,7 @@ class WallpaperManager {
         guard let url = URL(string: "https://www.bing.com\(image.urlbase)_UHD.jpg") else {
             throw WallpaperError.invalidURL
         }
-        let (data, _) = try await URLSession.shared.data(from: url)
+        let data = try await fetch(URLRequest(url: url))
         guard !data.isEmpty else { throw WallpaperError.downloadFailed }
 
         try data.write(to: localURL)
