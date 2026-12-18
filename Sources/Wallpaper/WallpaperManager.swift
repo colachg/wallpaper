@@ -165,7 +165,7 @@ class WallpaperManager {
 
     // MARK: - Lifecycle
 
-    /// Start the manager: fetch all images and schedule refresh every 6 hours + on wake
+    /// Start the manager: fetch all images and schedule refresh every hour + on wake
     func start() {
         guard timer == nil else { return }
         store.load()
@@ -177,7 +177,9 @@ class WallpaperManager {
             reason: "Periodic wallpaper refresh"
         )
 
-        timer = Timer.scheduledTimer(withTimeInterval: 21600, repeats: true) { [weak self] _ in
+        // Hourly, not 6h: Timer doesn't count time asleep, and a failed or too-early wake
+        // refresh would otherwise wait 6 awake hours. refresh() is a single n=1 API call.
+        timer = Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { [weak self] _ in
             Task { await self?.refresh() }
         }
 
@@ -186,7 +188,11 @@ class WallpaperManager {
             observers.append(NSWorkspace.shared.notificationCenter.addObserver(
                 forName: name, object: nil, queue: .main
             ) { [weak self] _ in
-                Task { await self?.refresh() }
+                Task {
+                    // Wi-Fi is usually still reconnecting at wake; an immediate fetch fails offline
+                    try? await Task.sleep(for: .seconds(15))
+                    await self?.refresh()
+                }
             })
         }
         observers.append(NotificationCenter.default.addObserver(
@@ -223,6 +229,13 @@ class WallpaperManager {
 
     /// Refresh: check for the latest image only, insert if new, then apply it
     func refresh() async {
+        // Initial load failed (e.g. offline at login): fetch the full history, not one image.
+        // Before the isLoading guard, since loadAll() has its own. Skipped while the favorites
+        // panel is open, because loadAll() would change the desktop under it; the next check retries.
+        if images.isEmpty {
+            if !showingFavorites { await loadAll() }
+            return
+        }
         guard !isLoading else { return }
         isLoading = true
         defer { isLoading = false }
@@ -244,9 +257,13 @@ class WallpaperManager {
                 cleanOldCache()
             }
 
-            // Don't yank the desktop out from under the favorites panel, and never
-            // auto-apply a disliked wallpaper
-            guard !showingFavorites, !store.isDisliked(latest.startdate),
+            // Don't yank the desktop out from under the favorites panel, never
+            // auto-apply a disliked wallpaper, and with nothing new keep an older one the
+            // user browsed to or an old favorite they applied. Index 0 with a listed image
+            // on the desktop still re-applies, retrying a failed download.
+            let desktopInList = desktopImage.map { d in images.contains { $0.startdate == d.startdate } } ?? true
+            guard isNewer || (currentIndex == 0 && desktopInList),
+                !showingFavorites, !store.isDisliked(latest.startdate),
                 let idx = images.firstIndex(where: { $0.startdate == latest.startdate })
             else { return }
             currentIndex = idx

@@ -122,6 +122,57 @@ struct WallpaperManagerTests {
         #expect(h.desktop.dates.last == day2.startdate)
     }
 
+    @Test("refresh with nothing new keeps a wallpaper the user browsed to")
+    func refreshNothingNewKeepsBrowsed() async {
+        let h = Harness(feed: [day3, day2, day1])
+        await h.manager.loadAll()
+        await h.manager.previous()  // now on day2
+
+        await h.manager.refresh()
+
+        #expect(h.manager.images[h.manager.currentIndex] == day2)
+        #expect(h.desktop.dates.last == day2.startdate)
+    }
+
+    @Test("refresh with nothing new keeps an applied favorite older than the list")
+    func refreshNothingNewKeepsOldFavorite() async {
+        let h = Harness(feed: [day3, day2, day1])
+        h.store.addFavorite(oldFavorite)
+        await h.manager.loadAll()
+        await h.manager.applyFavorite(oldFavorite)
+
+        await h.manager.refresh()
+
+        #expect(h.desktop.dates.last == oldFavorite.startdate)
+    }
+
+    @Test("refresh after a failed initial load fetches the full history")
+    func refreshRetriesFailedLoad() async {
+        let h = Harness(feed: [])  // empty feed: initial load fails, as when offline at login
+        await h.manager.loadAll()
+        #expect(h.manager.images.isEmpty)
+        for day in [day1, day2, day3] { await h.bing.publish(day) }
+
+        await h.manager.refresh()
+
+        #expect(h.manager.images == [day3, day2, day1])
+        #expect(h.desktop.dates.last == day3.startdate)
+    }
+
+    @Test("refresh after a failed initial load waits while favorites are open")
+    func refreshRetryWaitsForFavorites() async {
+        let h = Harness(feed: [])
+        h.store.addFavorite(oldFavorite)
+        await h.manager.loadAll()
+        await h.manager.showFavorites()
+        for day in [day1, day2, day3] { await h.bing.publish(day) }
+
+        await h.manager.refresh()
+
+        #expect(h.manager.images.isEmpty)
+        #expect(h.desktop.dates.last == oldFavorite.startdate)
+    }
+
     @Test("refresh leaves the desktop alone while favorites are open")
     func refreshDuringFavorites() async {
         let h = Harness(feed: [day3, day2, day1])
