@@ -159,6 +159,20 @@ struct WallpaperManagerTests {
         #expect(h.desktop.dates.last == day3.startdate)
     }
 
+    @Test("refresh after a failed initial load waits while favorites are open")
+    func refreshRetryWaitsForFavorites() async {
+        let h = Harness(feed: [])
+        h.store.addFavorite(oldFavorite)
+        await h.manager.loadAll()
+        await h.manager.showFavorites()
+        for day in [day1, day2, day3] { await h.bing.publish(day) }
+
+        await h.manager.refresh()
+
+        #expect(h.manager.images.isEmpty)
+        #expect(h.desktop.dates.last == oldFavorite.startdate)
+    }
+
     @Test("refresh leaves the desktop alone while favorites are open")
     func refreshDuringFavorites() async {
         let h = Harness(feed: [day3, day2, day1])
