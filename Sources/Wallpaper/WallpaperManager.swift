@@ -252,8 +252,11 @@ class WallpaperManager {
 
             // Don't yank the desktop out from under the favorites panel, never
             // auto-apply a disliked wallpaper, and with nothing new keep an older one the
-            // user browsed to (index 0 still re-applies, retrying a failed download)
-            guard isNewer || currentIndex == 0, !showingFavorites, !store.isDisliked(latest.startdate),
+            // user browsed to or an old favorite they applied. Index 0 with a listed image
+            // on the desktop still re-applies, retrying a failed download.
+            let desktopInList = desktopImage.map { d in images.contains { $0.startdate == d.startdate } } ?? true
+            guard isNewer || (currentIndex == 0 && desktopInList),
+                !showingFavorites, !store.isDisliked(latest.startdate),
                 let idx = images.firstIndex(where: { $0.startdate == latest.startdate })
             else { return }
             currentIndex = idx

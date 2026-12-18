@@ -134,6 +134,18 @@ struct WallpaperManagerTests {
         #expect(h.desktop.dates.last == day2.startdate)
     }
 
+    @Test("refresh with nothing new keeps an applied favorite older than the list")
+    func refreshNothingNewKeepsOldFavorite() async {
+        let h = Harness(feed: [day3, day2, day1])
+        h.store.addFavorite(oldFavorite)
+        await h.manager.loadAll()
+        await h.manager.applyFavorite(oldFavorite)
+
+        await h.manager.refresh()
+
+        #expect(h.desktop.dates.last == oldFavorite.startdate)
+    }
+
     @Test("refresh leaves the desktop alone while favorites are open")
     func refreshDuringFavorites() async {
         let h = Harness(feed: [day3, day2, day1])
