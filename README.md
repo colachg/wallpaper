@@ -35,7 +35,7 @@ A tiny menu bar app. No dock icon, no setup, no account.
 - ❤️ **Favorites** — keep the ones you love, even after they leave the 10-day window
 - 👎 **Skip** — hide images you don't like so they are never set automatically
 - 🌍 **Your language** — titles match your system locale
-- 🔄 **Auto-refresh** every 6 hours
+- 🔄 **Auto-refresh** every hour
 - 🚀 **Launch at login** and **auto-update**
 
 ## 📦 Install

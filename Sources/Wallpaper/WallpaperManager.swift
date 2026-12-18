@@ -165,7 +165,7 @@ class WallpaperManager {
 
     // MARK: - Lifecycle
 
-    /// Start the manager: fetch all images and schedule refresh every 6 hours + on wake
+    /// Start the manager: fetch all images and schedule refresh every hour + on wake
     func start() {
         guard timer == nil else { return }
         store.load()
@@ -177,7 +177,9 @@ class WallpaperManager {
             reason: "Periodic wallpaper refresh"
         )
 
-        timer = Timer.scheduledTimer(withTimeInterval: 21600, repeats: true) { [weak self] _ in
+        // Hourly, not 6h: Timer doesn't count time asleep, and a failed or too-early wake
+        // refresh would otherwise wait 6 awake hours. refresh() is a single n=1 API call.
+        timer = Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { [weak self] _ in
             Task { await self?.refresh() }
         }
 
@@ -186,7 +188,11 @@ class WallpaperManager {
             observers.append(NSWorkspace.shared.notificationCenter.addObserver(
                 forName: name, object: nil, queue: .main
             ) { [weak self] _ in
-                Task { await self?.refresh() }
+                Task {
+                    // Wi-Fi is usually still reconnecting at wake; an immediate fetch fails offline
+                    try? await Task.sleep(for: .seconds(15))
+                    await self?.refresh()
+                }
             })
         }
         observers.append(NotificationCenter.default.addObserver(
