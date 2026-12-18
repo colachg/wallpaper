@@ -229,6 +229,9 @@ class WallpaperManager {
 
     /// Refresh: check for the latest image only, insert if new, then apply it
     func refresh() async {
+        // Initial load failed (e.g. offline at login): fetch the full history, not one image.
+        // Before the isLoading guard, since loadAll() has its own.
+        if images.isEmpty { await loadAll(); return }
         guard !isLoading else { return }
         isLoading = true
         defer { isLoading = false }
