@@ -250,9 +250,10 @@ class WallpaperManager {
                 cleanOldCache()
             }
 
-            // Don't yank the desktop out from under the favorites panel, and never
-            // auto-apply a disliked wallpaper
-            guard !showingFavorites, !store.isDisliked(latest.startdate),
+            // Don't yank the desktop out from under the favorites panel, never
+            // auto-apply a disliked wallpaper, and with nothing new keep an older one the
+            // user browsed to (index 0 still re-applies, retrying a failed download)
+            guard isNewer || currentIndex == 0, !showingFavorites, !store.isDisliked(latest.startdate),
                 let idx = images.firstIndex(where: { $0.startdate == latest.startdate })
             else { return }
             currentIndex = idx

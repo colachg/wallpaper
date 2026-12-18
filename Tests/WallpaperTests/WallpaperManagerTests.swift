@@ -122,6 +122,18 @@ struct WallpaperManagerTests {
         #expect(h.desktop.dates.last == day2.startdate)
     }
 
+    @Test("refresh with nothing new keeps a wallpaper the user browsed to")
+    func refreshNothingNewKeepsBrowsed() async {
+        let h = Harness(feed: [day3, day2, day1])
+        await h.manager.loadAll()
+        await h.manager.previous()  // now on day2
+
+        await h.manager.refresh()
+
+        #expect(h.manager.images[h.manager.currentIndex] == day2)
+        #expect(h.desktop.dates.last == day2.startdate)
+    }
+
     @Test("refresh leaves the desktop alone while favorites are open")
     func refreshDuringFavorites() async {
         let h = Harness(feed: [day3, day2, day1])
