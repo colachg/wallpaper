@@ -60,10 +60,11 @@ Opening the favorites panel SHALL start at the newest favorite and immediately p
 
 #### Scenario: Download fails while previewing a favorite
 - **WHEN** the preview of a favorite fails to download or apply
-- **THEN** the error is shown and the cached image is displayed if available
+- **THEN** the error is recorded and shown on the main card after leaving favorites
+- **AND** the cached image is displayed if available
 
 ### Requirement: Leave or apply from favorites
-Closing the favorites panel without applying an image SHALL restore the desktop image that was set before the panel opened, unless that image is now disliked or no longer known; in that case it SHALL apply the most recent non-disliked image in the loaded list. Clicking an image inside the panel SHALL apply it, close the panel, and NOT restore the previous desktop image.
+Closing the favorites panel without applying an image SHALL restore the desktop image that was set before the panel opened, unless that image is now disliked or there was no saved pre-panel image; in that case it SHALL apply the most recent non-disliked image in the loaded list. Clicking an image inside the panel SHALL apply it, close the panel, and NOT restore the previous desktop image.
 
 #### Scenario: Close favorites
 - **WHEN** the user leaves the favorites panel without clicking an image
@@ -71,6 +72,10 @@ Closing the favorites panel without applying an image SHALL restore the desktop 
 
 #### Scenario: Saved image was disliked during browsing
 - **WHEN** the pre-panel image is disliked by the time the panel closes
+- **THEN** the most recent non-disliked image in the loaded list is applied
+
+#### Scenario: No saved pre-panel image
+- **WHEN** there was no saved pre-panel image
 - **THEN** the most recent non-disliked image in the loaded list is applied
 
 #### Scenario: Apply a favorite directly

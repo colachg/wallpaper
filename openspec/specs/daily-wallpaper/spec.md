@@ -78,11 +78,15 @@ The app SHALL refresh the wallpaper every hour, SHALL refresh 15 seconds after s
 - **THEN** the disliked image is not put on the desktop
 
 ### Requirement: Refresh only applies newer images
-A refresh SHALL fetch only the latest image (`idx=0`, `n=1`). It SHALL insert the image only when its `startdate` is strictly newer than the current head, SHALL keep at most 10 images, and SHALL keep the navigation index on the same image when the list shifts.
+A refresh SHALL fetch only the latest image (`idx=0`, `n=1`). It SHALL insert the image only when its `startdate` is strictly newer than the current head, SHALL keep at most 10 images, and SHALL shift the navigation index with the current image, clamped to the last index, so selection changes only when the selected image was the dropped oldest.
 
 #### Scenario: New day available
 - **WHEN** the latest `startdate` is newer than the head
 - **THEN** the image is inserted at the front, the oldest is dropped beyond 10, and the index follows the image that was current
+
+#### Scenario: Viewing the oldest image when a newer one arrives
+- **WHEN** the user is viewing the oldest of 10 images and a newer image is inserted
+- **THEN** the index clamps to the last index, which now selects the image previously second-oldest
 
 #### Scenario: Same day
 - **WHEN** the latest `startdate` is not newer than the head
@@ -120,7 +124,7 @@ A refresh SHALL NOT change the desktop while the favorites panel is open, SHALL 
 - **THEN** refresh applies it again, retrying a failed download
 
 ### Requirement: Cache cleanup
-The app SHALL delete cached image files older than 10 days after a successful load or refresh, except files for favorited images. Cache dates SHALL be parsed as Gregorian `yyyyMMdd` in UTC.
+The app SHALL delete cached image files older than 10 days after a successful load, and when a refresh inserts a newer image, except files for favorited images. Cache dates SHALL be parsed as Gregorian `yyyyMMdd` in UTC.
 
 #### Scenario: Old non-favorite file
 - **WHEN** a cached file's date prefix is more than 10 days old and is not a favorite
