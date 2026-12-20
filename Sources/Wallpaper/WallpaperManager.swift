@@ -2,6 +2,10 @@ import AppKit
 
 @MainActor @Observable
 class WallpaperManager {
+    // SwiftUI runs App.init() on transient App structs whose @State is discarded,
+    // so the started instance must be shared rather than created inline by the App.
+    static let shared = WallpaperManager()
+
     var currentTitle = ""
     var currentCopyright = "colachg"
     var errorMessage: String?
