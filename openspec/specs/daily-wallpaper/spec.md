@@ -78,15 +78,15 @@ The app SHALL refresh the wallpaper every hour, SHALL refresh 15 seconds after s
 - **THEN** the disliked image is not put on the desktop
 
 ### Requirement: Refresh only applies newer images
-A refresh SHALL fetch only the latest image (`idx=0`, `n=1`). It SHALL insert the image only when its `startdate` is strictly newer than the current head, SHALL keep at most 10 images, and SHALL shift the navigation index with the current image, clamped to the last index, so selection changes only when the selected image was the dropped oldest.
+A refresh SHALL fetch only the latest image (`idx=0`, `n=1`). It SHALL insert the image only when its `startdate` is strictly newer than the current head, SHALL keep at most 10 images, and SHALL shift the navigation index with the current image, clamped to the last index. When the newer image is auto-applied (favorites panel closed and latest image not disliked), refresh SHALL select and apply index 0. Otherwise the shifted, clamped index remains.
 
 #### Scenario: New day available
-- **WHEN** the latest `startdate` is newer than the head
-- **THEN** the image is inserted at the front, the oldest is dropped beyond 10, and the index follows the image that was current
+- **WHEN** the latest `startdate` is newer than the head, the favorites panel is closed, and the latest image is not disliked
+- **THEN** the image is inserted at the front, the oldest is dropped beyond 10, the index becomes 0, and the newest image is applied
 
-#### Scenario: Viewing the oldest image when a newer one arrives
-- **WHEN** the user is viewing the oldest of 10 images and a newer image is inserted
-- **THEN** the index clamps to the last index, which now selects the image previously second-oldest
+#### Scenario: Viewing the oldest image when a newer one arrives while favorites are open
+- **WHEN** the user is viewing the oldest of 10 images, the favorites panel is open, and a newer image is inserted
+- **THEN** the index shifts with the current image and clamps to the last index, which now selects the image previously second-oldest
 
 #### Scenario: Same day
 - **WHEN** the latest `startdate` is not newer than the head
