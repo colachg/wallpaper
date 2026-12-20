@@ -9,6 +9,9 @@ enum UpdateState: Equatable {
 
 @MainActor @Observable
 final class UpdateChecker {
+    // Started from WallpaperApp.init(), which runs on transient App structs; see WallpaperManager.shared.
+    static let shared = UpdateChecker()
+
     var updateAvailable = false
     var latestVersion: String?
     var updateState: UpdateState = .idle
