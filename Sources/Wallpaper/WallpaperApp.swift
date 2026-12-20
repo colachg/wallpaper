@@ -3,8 +3,8 @@ import SwiftUI
 
 @main
 struct WallpaperApp: App {
-    @State private var manager = WallpaperManager.shared
-    @State private var updateChecker = UpdateChecker.shared
+    private let manager = WallpaperManager.shared
+    private let updateChecker = UpdateChecker.shared
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @State private var refreshTrigger = 0
     @State private var isHoveringImage = false
