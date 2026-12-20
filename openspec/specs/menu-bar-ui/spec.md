@@ -84,14 +84,14 @@ When no update is available, the version control SHALL copy the app's `CFBundleS
 - **THEN** the version control is replaced by the update control for the current update state
 
 ### Requirement: Toolbar actions
-The favorites button SHALL toggle the favorites panel when no load is in progress, and SHALL be ignored while a load or favorite apply is running. The refresh button SHALL trigger a wallpaper refresh and an update check, and SHALL be disabled while a load is in progress. The quit button SHALL terminate the app.
+The favorites button SHALL toggle the favorites panel when the manager is not loading, and SHALL be ignored while a load, navigation apply, or favorites action is in progress. The refresh button SHALL trigger a wallpaper refresh and an update check, and SHALL be disabled while a load is in progress. The quit button SHALL terminate the app.
 
 #### Scenario: Toggle favorites panel
 - **WHEN** the user clicks the favorites toolbar button and no load is in progress
 - **THEN** the favorites panel opens if closed, or closes and restores the desktop if open
 
 #### Scenario: Toggle favorites panel while loading
-- **WHEN** the user clicks the favorites toolbar button while a load or favorite apply is in progress
+- **WHEN** the user clicks the favorites toolbar button while a load, navigation apply, or favorites action is in progress
 - **THEN** the click is ignored and the panel state does not change
 
 #### Scenario: Manual refresh
